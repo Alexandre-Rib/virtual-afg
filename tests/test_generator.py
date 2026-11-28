@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from virtual_afg.generator import FunctionGenerator
@@ -81,25 +83,51 @@ def test_out_of_domain_channel_ignores_edge(channel: object) -> None:
     assert _outputs(generator) == (0.0, 0.0, 0.0, 0.0)
 
 
-def test_frequency_change_keeps_the_signal_continuous() -> None:
-    # Cycle of 0.05 s, sine at 1 Hz: after 5 cycles the phase is 0.25. Switching to 2 Hz must keep it.
-    generator = FunctionGenerator(0.05)
-    generator.enabled = True
-    generator.amplitude_pp = 2.0
-    generator.apply = True
-    for _ in range(5):
+def test_time_is_cycle_count_times_cycle_time() -> None:
+    generator = FunctionGenerator(0.125)
+    assert generator.time == 0.0
+    for _ in range(3):
         generator.do_cycle()
-    generator.apply = False
-    generator.do_cycle()  # phase 0.30
+    assert generator.time == 0.375
+
+
+def test_output_is_a_function_of_the_common_time() -> None:
+    # Configured at the 4th cycle: the sine is already where it would be had it run since time 0.
+    generator = FunctionGenerator(0.01)
+    for _ in range(3):
+        generator.do_cycle()
+    _configure(generator, 1, enabled=True, frequency=7.0, amplitude_pp=2.0)
+    for _ in range(50):
+        generator.do_cycle()
+        assert generator.channel_1 == pytest.approx(math.sin(2.0 * math.pi * 7.0 * generator.time), abs=1e-9)
+
+
+def test_frequency_change_jumps_to_the_common_time_base() -> None:
+    # Sine at 1 Hz, switched to 2 Hz at the 7th cycle (end at 0.35 s): the phase becomes 2 × 0.35 = 0.7.
+    generator = FunctionGenerator(0.05)
+    _configure(generator, 1, enabled=True, amplitude_pp=2.0)
+    for _ in range(4):
+        generator.do_cycle()
     generator.frequency = 2.0
     generator.apply = True
-    generator.do_cycle()  # phase 0.30 + 2 × 0.05 = 0.40
-    assert generator.channel_1 == pytest.approx(0.5877852522924731)
+    generator.do_cycle()
+    assert generator.time == pytest.approx(0.35)
+    assert generator.channel_1 == pytest.approx(math.sin(2.0 * math.pi * 0.7))
 
 
-def test_channel_configured_later_lags_by_the_elapsed_cycles() -> None:
-    # 1 Hz with cycles of 0.125 s: channel 2 is configured two cycles after channel 1, so its running
-    # phase lags by 0.25 period (90 degrees). A phase shift of 90 degrees on channel 2 compensates it.
+def test_channels_configured_at_different_cycles_are_aligned() -> None:
+    generator = FunctionGenerator(0.125)
+    generator.enabled = True
+    generator.amplitude_pp = 2.0
+    _configure(generator, 1)
+    _configure(generator, 2)
+    for _ in range(8):
+        generator.do_cycle()
+        assert generator.channel_2 == pytest.approx(generator.channel_1, abs=1e-12)
+
+
+def test_phase_input_is_a_true_phase_shift_between_channels() -> None:
+    # 1 Hz with cycles of 0.125 s: channel 2 shifted by 90 degrees is a cosine when channel 1 is a sine.
     generator = FunctionGenerator(0.125)
     generator.enabled = True
     generator.amplitude_pp = 2.0
@@ -107,7 +135,7 @@ def test_channel_configured_later_lags_by_the_elapsed_cycles() -> None:
     _configure(generator, 2, phase=90.0)
     for _ in range(8):
         generator.do_cycle()
-        assert generator.channel_2 == pytest.approx(generator.channel_1, abs=1e-12)
+        assert generator.channel_2 == pytest.approx(math.cos(2.0 * math.pi * generator.time), abs=1e-12)
 
 
 def test_point_cloud_through_array_inputs() -> None:

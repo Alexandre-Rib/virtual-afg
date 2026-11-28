@@ -91,36 +91,30 @@ def test_validation_ignores_inputs_of_other_waveforms(overrides: dict[str, Any])
     assert ChannelConfiguration.from_inputs(**_inputs(**overrides)) is not None
 
 
-def test_unconfigured_channel_outputs_zero_and_does_not_run() -> None:
-    channel = Channel()
-    channel.advance(0.1)
-    assert channel.output() == 0.0
-    assert channel.phase == 0.0
+def test_unconfigured_channel_outputs_zero() -> None:
+    assert Channel().output(0.25) == 0.0
 
 
 def test_output_scales_with_amplitude_and_offset() -> None:
     channel = Channel()
     channel.configuration = ChannelConfiguration.from_inputs(**_inputs(amplitude_pp=4.0, offset=1.0))
-    channel.advance(0.25)
-    assert channel.output() == pytest.approx(3.0)
+    assert channel.output(0.25) == pytest.approx(3.0)
 
 
-def test_disabled_channel_outputs_zero_but_phase_keeps_running() -> None:
+def test_disabled_channel_outputs_zero() -> None:
     channel = Channel()
     channel.configuration = ChannelConfiguration.from_inputs(**_inputs(enabled=False, offset=1.0))
-    channel.advance(0.25)
-    assert channel.output() == 0.0
-    assert channel.phase == pytest.approx(0.25)
+    assert channel.output(0.25) == 0.0
 
 
 def test_phase_shift_in_degrees() -> None:
     channel = Channel()
     channel.configuration = ChannelConfiguration.from_inputs(**_inputs(phase=90.0))
-    assert channel.output() == pytest.approx(1.0)
+    assert channel.output(0.0) == pytest.approx(1.0)
 
 
-def test_phase_wraps_to_one_period() -> None:
+def test_phase_follows_the_time_modulo_one_period() -> None:
     channel = Channel()
     channel.configuration = ChannelConfiguration.from_inputs(**_inputs(frequency=3.0))
-    channel.advance(0.5)
-    assert channel.phase == pytest.approx(0.5)
+    # 3 Hz at 1.75 s: 5.25 periods, so the phase is 0.25 and the sine is at its maximum.
+    assert channel.output(1.75) == pytest.approx(1.0)

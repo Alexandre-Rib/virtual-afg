@@ -13,7 +13,7 @@ class FunctionGenerator:
 
     The caller writes the public input attributes, then calls do_cycle(); the outputs channel_1 to
     channel_4 then give the values at the end of that cycle. Time is simulated: each cycle advances by
-    cycle_time seconds, whatever the wall clock says.
+    cycle_time seconds, whatever the wall clock says. The time is common to all channels.
 
     A rising edge on `apply` overwrites the configuration of the channel selected by `channel` with the
     current inputs; if one of the inputs used by the selected waveform is out of domain, the edge is
@@ -28,6 +28,7 @@ class FunctionGenerator:
         self._cycle_time = float(cycle_time)
         self._channels = tuple(Channel() for _ in range(CHANNEL_COUNT))
         self._previous_apply = False
+        self._cycle_count = 0
 
         # Inputs, with their initial values.
         self.channel: int = 1
@@ -50,30 +51,34 @@ class FunctionGenerator:
         """Duration of one cycle, in seconds."""
         return self._cycle_time
 
+    @property
+    def time(self) -> float:
+        """Simulated time at the end of the last cycle, in seconds: cycle count × cycle_time (0 at start)."""
+        return self._cycle_count * self._cycle_time
+
     def do_cycle(self) -> None:
-        """Run one cycle: handle an edge on apply, advance every channel, then the outputs are up to date."""
+        """Run one cycle: handle an edge on apply, advance the time by one cycle; the outputs are then up to date."""
         is_rising_edge = self.apply is True and not self._previous_apply
         self._previous_apply = self.apply is True
         if is_rising_edge:
             self._apply_configuration()
-        for channel in self._channels:
-            channel.advance(self._cycle_time)
+        self._cycle_count += 1
 
     @property
     def channel_1(self) -> float:
-        return self._channels[0].output()
+        return self._channels[0].output(self.time)
 
     @property
     def channel_2(self) -> float:
-        return self._channels[1].output()
+        return self._channels[1].output(self.time)
 
     @property
     def channel_3(self) -> float:
-        return self._channels[2].output()
+        return self._channels[2].output(self.time)
 
     @property
     def channel_4(self) -> float:
-        return self._channels[3].output()
+        return self._channels[3].output(self.time)
 
     def _apply_configuration(self) -> None:
         if type(self.channel) is not int or not 1 <= self.channel <= CHANNEL_COUNT:

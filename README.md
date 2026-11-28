@@ -50,7 +50,7 @@ The caller writes the inputs as attributes. They are only read on a **rising edg
 `channel_1` to `channel_4` (float), read after `do_cycle()`: they are the values at the end of that cycle.
 
 - A channel never configured, or configured with `enabled` false, outputs 0.
-- Otherwise: `offset + amplitude_pp / 2 × w((φ + phase / 360) mod 1)`, where `φ` is the running phase of the channel, normalized in [0, 1[.
+- Otherwise: `offset + amplitude_pp / 2 × w((frequency × t + phase / 360) mod 1)`, where `t` is the simulated time at the end of the cycle (`generator.time`), common to all channels.
 
 ## Waveforms
 
@@ -66,8 +66,10 @@ With the normalized phase `x` in [0, 1[:
 One call to `do_cycle()`:
 
 1. on a rising edge of `apply`, the configuration of the selected channel is replaced (if the inputs are valid);
-2. the running phase of every configured channel advances by `frequency × cycle_time`, modulo one period. It keeps running when the channel is off, and `apply` never resets it, so a frequency change gives no jump in the signal;
+2. the simulated time advances by one cycle: `time = cycle count × cycle_time`;
 3. the outputs then give the values at the end of the cycle.
+
+The phase of a channel is computed from the common time, never accumulated: every channel behaves as if it had been running since time 0. Two channels at the same frequency are therefore aligned whenever they were configured, and `phase` is a true phase shift between them. In return, a frequency change makes the signal jump to the phase of the new frequency at the current time.
 
 Frequencies above half the cycle frequency (`1 / (2 × cycle_time)`) are accepted: the sampled signal then folds to a lower frequency (aliasing).
 

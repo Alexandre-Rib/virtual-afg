@@ -122,29 +122,23 @@ class ChannelConfiguration:
 
 
 class Channel:
-    """An output channel. Its phase runs permanently once configured, even when the channel is off."""
+    """An output channel.
+
+    Its phase is computed from the time common to all channels, (frequency × time + phase / 360) mod 1,
+    so that every channel behaves as if it had been running since time 0: two channels at the same
+    frequency are aligned whenever they were configured. A frequency change makes the signal jump.
+    """
 
     def __init__(self) -> None:
         self.configuration: ChannelConfiguration | None = None
-        self._phase = 0.0
 
-    @property
-    def phase(self) -> float:
-        """Running phase, normalized in [0, 1[, without the phase shift of the configuration."""
-        return self._phase
-
-    def advance(self, cycle_time: float) -> None:
-        """Advance the phase by one cycle of the given duration, in seconds."""
-        if self.configuration is not None:
-            self._phase = (self._phase + self.configuration.frequency * cycle_time) % 1.0
-
-    def output(self) -> float:
-        """Return the output value: 0 when never configured or off."""
+    def output(self, time: float) -> float:
+        """Return the output value at the given time, in seconds: 0 when never configured or off."""
         configuration = self.configuration
         if configuration is None or not configuration.enabled:
             return 0.0
-        shifted_phase = (self._phase + configuration.phase / FULL_TURN_DEGREES) % 1.0
-        return configuration.offset + configuration.amplitude_pp / 2.0 * configuration.normalized_value(shifted_phase)
+        phase = (configuration.frequency * time + configuration.phase / FULL_TURN_DEGREES) % 1.0
+        return configuration.offset + configuration.amplitude_pp / 2.0 * configuration.normalized_value(phase)
 
 
 def _is_real(value: Any) -> bool:
