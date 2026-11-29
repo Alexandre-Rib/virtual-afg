@@ -73,6 +73,17 @@ The phase of a channel is computed from the common time, never accumulated: ever
 
 Frequencies above half the cycle frequency (`1 / (2 × cycle_time)`) are accepted: the sampled signal then folds to a lower frequency (aliasing).
 
+## HMI (Human-Machine Interface)
+
+The package `virtual_afg_hmi` is the control panel of the generator, built with Dear PyGui (optional dependency `hmi`). It may import the core, never the runner.
+
+```
+.venv\Scripts\python -m pip install -e ".[hmi]"
+.venv\Scripts\python -m virtual_afg_hmi
+```
+
+One tab per channel holds the settings of that channel; the Apply button sends them all at once. The graph shows the last 2 seconds of the four outputs. Work in progress: the runner is not connected yet, so Apply only shows the inputs that would be sent, and the graph stays empty.
+
 ## Developer setup
 
 Create a virtual environment in the repository and install the package in editable mode, with the development dependencies:
@@ -83,6 +94,8 @@ python -m venv .venv
 ```
 
 On Linux or macOS, replace `.venv\Scripts\python` with `.venv/bin/python`.
+
+The virtual environment is local to each developer and is not versioned (see `.gitignore`).
 
 ## Running the tests
 
