@@ -12,6 +12,20 @@ The repository holds three packages:
 
 Requires Python 3.10 or later. The core and the runner have no dependency; the HMI needs Dear PyGui (optional dependency `hmi`).
 
+## Quick start
+
+Requires Git and Python 3.10 or later; the installation downloads Dear PyGui and pytest.
+
+```
+git clone <repository URL>
+cd virtual-afg
+python -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev,hmi]"
+.venv\Scripts\python -m virtual_afg_hmi
+```
+
+On Linux or macOS, replace `.venv\Scripts\python` with `.venv/bin/python`. In the window: **Launch runner**, **Run**, then in a channel tab check **Enabled**, choose a waveform and click **Apply**. The runner listens on UDP port 50001, which must be free.
+
 ## Usage
 
 ```python
