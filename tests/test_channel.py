@@ -56,6 +56,8 @@ def test_arbitrary_keeps_only_used_points() -> None:
         {"frequency": -1.0},
         {"frequency": float("nan")},
         {"frequency": float("inf")},
+        {"frequency": 10**400},
+        {"offset": -(10**400)},
         {"amplitude_pp": -0.1},
         {"offset": float("nan")},
         {"phase": 360.0},
@@ -71,6 +73,7 @@ def test_arbitrary_keeps_only_used_points() -> None:
         {"waveform": "ARBITRARY", "point_count": 2, "point_phases": [90.0, 45.0]},
         {"waveform": "ARBITRARY", "point_count": 1, "point_phases": [360.0]},
         {"waveform": "ARBITRARY", "point_count": 1, "point_values": [1.5]},
+        {"waveform": "ARBITRARY", "point_count": 1, "point_values": [10**400]},
         {"waveform": "ARBITRARY", "point_count": 3, "point_phases": [0.0, 1.0], "point_values": [0.0, 0.0]},
     ],
 )

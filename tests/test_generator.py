@@ -20,7 +20,7 @@ def _configure(generator: FunctionGenerator, channel: int, **inputs: object) -> 
     generator.do_cycle()
 
 
-@pytest.mark.parametrize("cycle_time", [0.0, -0.001, float("nan"), float("inf"), True])
+@pytest.mark.parametrize("cycle_time", [0.0, -0.001, float("nan"), float("inf"), True, 10**400])
 def test_invalid_cycle_time_raises(cycle_time: float) -> None:
     with pytest.raises(ValueError):
         FunctionGenerator(cycle_time)
@@ -73,6 +73,13 @@ def test_out_of_domain_edge_keeps_previous_configuration() -> None:
     generator = FunctionGenerator(0.001)
     _configure(generator, 1, enabled=True, waveform="SQUARE", amplitude_pp=2.0)
     _configure(generator, 1, offset=4.0, duty_cycle=1.5)
+    assert generator.channel_1 == pytest.approx(1.0)
+
+
+def test_integer_beyond_float_range_ignores_edge() -> None:
+    generator = FunctionGenerator(0.001)
+    _configure(generator, 1, enabled=True, waveform="SQUARE", amplitude_pp=2.0)
+    _configure(generator, 1, offset=4.0, frequency=10**400)
     assert generator.channel_1 == pytest.approx(1.0)
 
 

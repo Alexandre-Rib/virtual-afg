@@ -142,8 +142,13 @@ class Channel:
 
 
 def _is_real(value: Any) -> bool:
-    """True for a finite int or float (bool excluded)."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    """True for a finite int or float (bool excluded). An int beyond the float range is not finite."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _is_fraction(value: Any) -> bool:

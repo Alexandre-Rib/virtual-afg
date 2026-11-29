@@ -21,7 +21,7 @@ class FunctionGenerator:
     """
 
     def __init__(self, cycle_time: float) -> None:
-        if isinstance(cycle_time, bool) or not isinstance(cycle_time, (int, float)) or not math.isfinite(cycle_time):
+        if isinstance(cycle_time, bool) or not isinstance(cycle_time, (int, float)) or not _is_finite(cycle_time):
             raise ValueError(f"cycle_time must be a finite number of seconds, got {cycle_time!r}")
         if cycle_time <= 0.0:
             raise ValueError(f"cycle_time must be strictly positive, got {cycle_time!r}")
@@ -99,3 +99,11 @@ class FunctionGenerator:
         )
         if configuration is not None:
             self._channels[self.channel - 1].configuration = configuration
+
+
+def _is_finite(value: int | float) -> bool:
+    """math.isfinite, except that an int beyond the float range is not finite instead of raising OverflowError."""
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False

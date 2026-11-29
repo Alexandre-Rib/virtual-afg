@@ -2,9 +2,15 @@
 
 Virtual AFG (Arbitrary Function Generator): the computation core of a four-channel function generator producing sine, square (PWM, Pulse Width Modulation), triangle and periodic point-cloud signals.
 
-The core is **cycle-based and deterministic**: it never reads a wall clock. Its only parameter is the cycle time, given when it is created; each call to `do_cycle()` advances the simulated time by exactly one cycle. The display is a separate concern and is not part of this package.
+The core is **cycle-based and deterministic**: it never reads a wall clock. Its only parameter is the cycle time, given when it is created; each call to `do_cycle()` advances the simulated time by exactly one cycle.
 
-Requires Python 3.10 or later. No runtime dependency.
+The repository holds three packages:
+
+- `virtual_afg`: the computation core. It imports nothing.
+- `virtual_afg_runner`: runs the core paced by the wall clock and drives it over UDP (see [Runner](#runner)). It imports the core only.
+- `virtual_afg_hmi`: the control panel, which launches the runner and draws its outputs (see [HMI](#hmi-human-machine-interface)). It may import the core and the runner; the runner never knows the HMI.
+
+Requires Python 3.10 or later. The core and the runner have no dependency; the HMI needs Dear PyGui (optional dependency `hmi`).
 
 ## Usage
 
@@ -24,7 +30,7 @@ print(generator.channel_1)
 
 ## Inputs
 
-The caller writes the inputs as attributes. They are only read on a **rising edge** of `apply`, which overwrites the configuration of the selected channel; the other channels keep theirs. If one of the inputs used by the selected waveform is out of domain (`nan` included), the edge is ignored and the previous configuration is kept. Inputs of other waveforms are neither checked nor kept.
+The caller writes the inputs as attributes. They are only read on a **rising edge** of `apply`, which overwrites the configuration of the selected channel; the other channels keep theirs. If one of the inputs used by the selected waveform is out of domain (`nan`, infinities and integers beyond the float range included), the edge is ignored and the previous configuration is kept. Inputs of other waveforms are neither checked nor kept.
 
 | Input | Type | Domain | Used by | Initial value |
 |---|---|---|---|---|
@@ -73,16 +79,63 @@ The phase of a channel is computed from the common time, never accumulated: ever
 
 Frequencies above half the cycle frequency (`1 / (2 × cycle_time)`) are accepted: the sampled signal then folds to a lower frequency (aliasing).
 
+## Runner
+
+The package `virtual_afg_runner` runs the core paced by the wall clock and drives it over UDP on `127.0.0.1`. It never knows the HMI. No dependency besides the core.
+
+```
+.venv\Scripts\python -m virtual_afg_runner [--cycle-time 0.001] [--command-port 50001] [--sample-port 50002] [--watch-stdin] [--run]
+```
+
+- Once it listens, it sends an empty batch, `{"first_cycle": 0, "values": []}`, to announce that it is ready: a command sent earlier would be lost.
+- It starts **stopped**, unless `--run` is given. `stop` freezes the cycle count, `run` resumes from it.
+- Pacing: after each cycle the runner sleeps until an absolute deadline. A late cycle is accepted, never caught up: the next deadline is the previous one + `cycle_time` when on time, now + `cycle_time` when late.
+- If the command port cannot be opened (used by another process), the runner exits with code 1 and says so on the standard error.
+- `--watch-stdin`: the runner exits when its standard input reaches its end. A parent process that launches the runner with a pipe on its standard input thus stops it when it closes the pipe or dies. Without this option the standard input is ignored, so the runner can be launched by hand.
+
+### Protocol
+
+One UTF-8 JSON object per UDP datagram (module `virtual_afg_runner.protocol`, usable by any client). An invalid message is ignored, with a line on the standard error.
+
+Commands, received on `--command-port`:
+
+```json
+{"command": "run"}
+{"command": "stop"}
+{"command": "quit"}
+{"command": "apply", "inputs": {"channel": 2, "enabled": true, "waveform": "SINE", "frequency": 50.0, "amplitude_pp": 2.0}}
+```
+
+- `inputs` uses the core input names (every input except `apply`); inputs not given keep their previous value. An unknown name makes the message invalid. `point_phases` and `point_values` are lists of at most 128 cells.
+- The values are not checked by the runner: the core ignores an out-of-domain apply, as usual.
+- An apply takes two cycles: the inputs are written with `apply` true for one cycle, then `apply` is false for the next one (a rising edge). Applies received meanwhile, or while stopped, are queued and handled in their order of arrival.
+
+Sample batches, sent to `--sample-port` while running:
+
+```json
+{"first_cycle": 1201, "values": [[0.0, 0.5, 0.0, 0.0], [0.0, 0.52, 0.0, 0.0]]}
+```
+
+- Each row holds `channel_1` to `channel_4` at the end of one cycle; the time of row `i` is `(first_cycle + i) × cycle_time`.
+- A batch covers 50 ms of simulated time: `round(0.05 / cycle_time)` cycles, from 1 to 500. A `stop` or a `quit` sends the partial batch.
+- A lost datagram leaves a gap; the cycle numbers keep the other batches at their right time.
+
 ## HMI (Human-Machine Interface)
 
-The package `virtual_afg_hmi` is the control panel of the generator, built with Dear PyGui (optional dependency `hmi`). It may import the core, never the runner.
+The package `virtual_afg_hmi` is the control panel of the generator, built with Dear PyGui (optional dependency `hmi`). It may import the core and the runner; the runner never knows the HMI.
 
 ```
 .venv\Scripts\python -m pip install -e ".[hmi]"
 .venv\Scripts\python -m virtual_afg_hmi
 ```
 
-One tab per channel holds the settings of that channel; the Apply button sends them all at once. The graph shows the last 2 seconds of the four outputs. Work in progress: the runner is not connected yet, so Apply only shows the inputs that would be sent, and the graph stays empty.
+The top row drives the runner: the cycle time (in milliseconds, fixed while the runner lives), **Launch runner**, **Run**, **Stop** and **Quit runner** (to launch it again with another cycle time). The HMI launches the runner as a separate process, with a pipe on its standard input and `--watch-stdin`: closing the HMI, or a crash of it, stops the runner. The samples arrive on a port chosen by the system; the commands go to port 50001. If that port is taken (for example by the runner of another HMI still open), the status shows "exited (code 1)" and the reason is printed in the terminal that started the HMI.
+
+Run, Stop and Apply are refused until the runner has announced that it is ready. Nothing is applied automatically: a freshly launched runner has every channel off, whatever the tabs show.
+
+One tab per channel holds the settings of that channel; the Apply button sends them all at once. The HMI offers `SINE`, `SQUARE` and `TRIANGLE` for now: the point cloud (`ARBITRARY`) is not offered yet. The graph shows the outputs as received from the runner; a channel is drawn only while it is on, as last applied.
+
+The time axis is relative to the last sample and the axes are never forced: the signal slides through the view, so a zoom (mouse wheel) or a pan (drag) holds while it runs; a double click fits the view to the data. The view starts on the last 2 s. The HMI keeps as much history as the view shows, up to 60 s: after a zoom out, the left part fills as time goes by. When the view holds more samples than pixels, each pixel shows the minimum and the maximum of its samples, so that a fast signal shows its envelope instead of a false slow one. The simulated time of the last sample is shown above the graph. **Pause** freezes the graph (the samples received meanwhile are dropped); zoom and pan still work on the frozen graph.
 
 ## Developer setup
 
